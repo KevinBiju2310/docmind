@@ -100,11 +100,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 ### 3. Create the vector search index
 
-```bash
-npm run create-index
-```
-
-The index takes about a minute to become **Active** in Atlas. You can also create it manually in the Atlas UI (Search → Create Search Index → **Vector Search** → JSON Editor) on the `chunks` collection, named `vector_index`:
+In the Atlas UI, go to **Search → Create Search Index**, choose **Vector Search** and the **JSON Editor**, select the `chunks` collection, name the index `vector_index`, and paste this definition:
 
 ```json
 {
@@ -114,6 +110,8 @@ The index takes about a minute to become **Active** in Atlas. You can also creat
   ]
 }
 ```
+
+The index takes about a minute to become **Active**. If `chunks` isn't listed yet, upload a PDF first so the collection gets created.
 
 ### 4. Start the backend
 
@@ -178,8 +176,6 @@ docmind/
     ├── routes/
     │   ├── auth.js
     │   └── documents.js
-    ├── scripts/
-    │   └── createVectorIndex.js
     ├── services/
     │   ├── answer.js           # RAG pipeline: rewrite, retrieve, generate
     │   ├── history.js
