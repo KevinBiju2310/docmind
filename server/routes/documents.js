@@ -11,8 +11,10 @@ const { processDocument } = require("../services/processDocument");
 const { answerQuestion, streamAnswer } = require("../services/answer");
 const { getRecentHistory, saveExchange } = require("../services/history");
 const { requireReadyDocument } = require("../middleware/requireReadyDocument");
+const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
+router.use(requireAuth);
 
 // ---------- Upload settings ----------
 const upload = multer({
@@ -28,6 +30,7 @@ const upload = multer({
 const uploadLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   limit: 10,
+  keyGenerator: (req) => req.userId,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Upload limit reached. Please try again in an hour." },
@@ -36,17 +39,29 @@ const uploadLimiter = rateLimit({
 const askLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   limit: 10,
+  keyGenerator: (req) => req.userId,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Too many questions. Please wait a minute." },
 });
 
-// ---------- Reject invalid IDs on every route that has :id ----------
-router.param("id", (req, res, next, id) => {
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    return res.status(400).json({ error: "Invalid document ID" });
+// For every route with :id, check the ID and make sure this user owns the document
+router.param("id", async (req, res, next, id) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid document ID" });
+    }
+
+    const doc = await Document.findOne({ _id: id, userId: req.userId });
+
+    // 404 rather than 403, so we don't reveal that the document exists
+    if (!doc) return res.status(404).json({ error: "Document not found" });
+
+    req.doc = doc;
+    next();
+  } catch (err) {
+    next(err);
   }
-  next();
 });
 
 // POST /api/documents/upload
@@ -66,6 +81,7 @@ router.post("/upload", uploadLimiter, upload.single("file"), async (req, res) =>
     }
 
     const doc = await Document.create({
+      userId: req.userId,
       name: req.file.originalname,
       pageCount: pages.length,
     });
@@ -81,7 +97,7 @@ router.post("/upload", uploadLimiter, upload.single("file"), async (req, res) =>
 
 // GET /api/documents
 router.get("/", async (req, res) => {
-  const docs = await Document.find().sort({ createdAt: -1 });
+  const docs = await Document.find({ userId: req.userId }).sort({ createdAt: -1 });
   res.json(docs);
 });
 
@@ -149,20 +165,18 @@ router.delete("/:id/messages", async (req, res) => {
 
 // GET /api/documents/:id
 router.get("/:id", async (req, res) => {
-  const doc = await Document.findById(req.params.id);
-  if (!doc) return res.status(404).json({ error: "Document not found" });
-  res.json(doc);
+  // const doc = await Document.findById(req.params.id);
+  // if (!doc) return res.status(404).json({ error: "Document not found" });
+  res.json(req.doc);
 });
 
 // DELETE /api/documents/:id   (document, chunks and chat history)
 router.delete("/:id", async (req, res) => {
   try {
-    const doc = await Document.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: "Document not found" });
-
     await Promise.all([
-      Chunk.deleteMany({ documentId: doc._id }),
-      Message.deleteMany({ documentId: doc._id }),
+      Chunk.deleteMany({ documentId: req.doc._id }),
+      Message.deleteMany({ documentId: req.doc._id }),
+      req.doc.deleteOne(),
     ]);
 
     res.status(204).end();

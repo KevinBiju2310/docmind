@@ -9,6 +9,9 @@ app.use(express.json());
 
 
 const documentRoutes = require("./routes/documents");
+const authRoutes = require("./routes/auth");
+
+app.use("/api/auth", authRoutes);
 app.use("/api/documents", documentRoutes);
 
 app.use((err, req, res, next) => {

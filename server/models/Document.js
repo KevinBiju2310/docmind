@@ -10,6 +10,12 @@ const documentSchema = new mongoose.Schema(
       enum: ["processing", "ready", "failed"],
       default: "processing",
     },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true },
 );

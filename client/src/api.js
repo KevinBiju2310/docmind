@@ -1,5 +1,44 @@
 import axios from "axios";
 
+// ---------- Token storage ----------
+const TOKEN_KEY = "docmind_token";
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+// App.jsx registers what to do when the session expires
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+// Attach the token to every axios request
+axios.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// Log out on 401, except on login/register, where 401 means a wrong password
+axios.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    const isAuthRoute = err.config?.url?.startsWith("/api/auth/");
+    if (err.response?.status === 401 && !isAuthRoute) onUnauthorized();
+    return Promise.reject(err);
+  }
+);
+
+// ---------- Auth ----------
+export const register = (name, email, password) =>
+  axios.post("/api/auth/register", { name, email, password }).then((res) => res.data);
+
+export const login = (email, password) =>
+  axios.post("/api/auth/login", { email, password }).then((res) => res.data);
+
+export const getMe = () => axios.get("/api/auth/me").then((res) => res.data.user);
+
+// ---------- Documents ----------
 export const getDocuments = () =>
   axios.get("/api/documents").then((res) => res.data);
 
@@ -18,15 +57,30 @@ export const uploadDocument = (file, onProgress) => {
     .then((res) => res.data.document);
 };
 
-// EventSource only supports GET, so we read the SSE stream from fetch() manually
+export const deleteDocument = (id) => axios.delete(`/api/documents/${id}`);
+
+// ---------- Chat ----------
+export const getMessages = (id) =>
+  axios.get(`/api/documents/${id}/messages`).then((res) => res.data);
+
+export const clearMessages = (id) => axios.delete(`/api/documents/${id}/messages`);
+
+// fetch() doesn't use the axios interceptors, so add the token by hand
 export async function streamAnswer(documentId, question, { onToken, onSources }) {
   const res = await fetch(`/api/documents/${documentId}/ask/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${getToken()}`,
+    },
     body: JSON.stringify({ question }),
   });
 
-  // Validation errors (400/404/409) come back as normal JSON
+  if (res.status === 401) {
+    onUnauthorized();
+    throw new Error("Session expired. Please log in again.");
+  }
+
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || "Something went wrong");
@@ -41,8 +95,6 @@ export async function streamAnswer(documentId, question, { onToken, onSources })
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
-
-    // Events are separated by a blank line; keep any incomplete event in the buffer
     const events = buffer.split("\n\n");
     buffer = events.pop();
 
@@ -56,10 +108,3 @@ export async function streamAnswer(documentId, question, { onToken, onSources })
     }
   }
 }
-
-export const deleteDocument = (id) => axios.delete(`/api/documents/${id}`);
-
-export const getMessages = (id) =>
-  axios.get(`/api/documents/${id}/messages`).then((res) => res.data);
-
-export const clearMessages = (id) => axios.delete(`/api/documents/${id}/messages`);
