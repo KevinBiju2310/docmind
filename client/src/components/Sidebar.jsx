@@ -2,11 +2,13 @@ import { useRef, useState } from "react";
 import { uploadDocument, deleteDocument } from "../api";
 
 export default function Sidebar({
+  user,
   documents,
   selectedId,
   onSelect,
   onUploaded,
   onDeleted,
+  onLogout,
 }) {
   const inputRef = useRef(null);
   const [progress, setProgress] = useState(null);
@@ -79,6 +81,15 @@ export default function Sidebar({
             </button>
           </div>
         ))}
+      </div>
+      <div className="sidebar-footer">
+        <div className="user-info">
+          <span className="user-name">{user.name}</span>
+          <span className="user-email">{user.email}</span>
+        </div>
+        <button className="logout-btn" onClick={onLogout}>
+          Log out
+        </button>
       </div>
     </aside>
   );
