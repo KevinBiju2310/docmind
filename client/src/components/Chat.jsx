@@ -1,19 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import Message from "./Message";
-import { streamAnswer } from "../api";
+import { streamAnswer, getMessages, clearMessages } from "../api";
 
 export default function Chat({ doc }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const bottomRef = useRef(null);
 
-  // Auto-scroll as new text arrives
+  const ready = doc.status === "ready";
+
+  // Load saved chat history once the document is ready
+  useEffect(() => {
+    if (!ready) {
+      setHistoryLoading(false);
+      return;
+    }
+    setHistoryLoading(true);
+    getMessages(doc._id)
+      .then((saved) =>
+        setMessages(
+          saved.map((m) => ({ role: m.role, text: m.text, sources: m.sources || [] }))
+        )
+      )
+      .catch(() => {}) // if history fails to load, start with an empty chat
+      .finally(() => setHistoryLoading(false));
+  }, [doc._id, ready]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Update the last message (the assistant reply being streamed)
   const updateLast = (changes) =>
     setMessages((prev) => {
       const copy = [...prev];
@@ -49,19 +67,29 @@ export default function Chat({ doc }) {
     }
   };
 
-  const ready = doc.status === "ready";
+  const handleClear = async () => {
+    if (!window.confirm("Clear this chat?")) return;
+    await clearMessages(doc._id);
+    setMessages([]);
+  };
 
   let emptyText = "Ask anything about this document.";
-  if (doc.status === "processing")
-    emptyText = "Processing the document… this takes a few seconds.";
-  if (doc.status === "failed")
-    emptyText = "Processing failed. Please upload the file again.";
+  if (historyLoading) emptyText = "Loading chat…";
+  else if (doc.status === "processing") emptyText = "Processing the document… this takes a few seconds.";
+  else if (doc.status === "failed") emptyText = "Processing failed. Please upload the file again.";
 
   return (
     <div className="chat">
       <header className="chat-header">
-        <h2>{doc.name}</h2>
-        <span>{doc.pageCount} pages</span>
+        <div>
+          <h2>{doc.name}</h2>
+          <span>{doc.pageCount} pages</span>
+        </div>
+        {messages.length > 0 && !loading && (
+          <button className="clear-btn" onClick={handleClear}>
+            Clear chat
+          </button>
+        )}
       </header>
 
       <div className="messages">

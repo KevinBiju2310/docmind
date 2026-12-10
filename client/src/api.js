@@ -56,3 +56,10 @@ export async function streamAnswer(documentId, question, { onToken, onSources })
     }
   }
 }
+
+export const deleteDocument = (id) => axios.delete(`/api/documents/${id}`);
+
+export const getMessages = (id) =>
+  axios.get(`/api/documents/${id}/messages`).then((res) => res.data);
+
+export const clearMessages = (id) => axios.delete(`/api/documents/${id}/messages`);

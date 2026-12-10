@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
-import { uploadDocument } from "../api";
+import { uploadDocument, deleteDocument } from "../api";
 
 export default function Sidebar({
   documents,
   selectedId,
   onSelect,
   onUploaded,
+  onDeleted,
 }) {
   const inputRef = useRef(null);
   const [progress, setProgress] = useState(null);
@@ -25,6 +26,16 @@ export default function Sidebar({
       setError(err.response?.data?.error || "Upload failed");
     } finally {
       setProgress(null);
+    }
+  };
+
+  const handleDelete = async (doc) => {
+    if (!window.confirm(`Delete "${doc.name}" and its chat history?`)) return;
+    try {
+      await deleteDocument(doc._id);
+      onDeleted(doc._id);
+    } catch (err) {
+      setError(err.response?.data?.error || "Delete failed");
     }
   };
 
@@ -50,14 +61,23 @@ export default function Sidebar({
 
       <div className="doc-list">
         {documents.map((doc) => (
-          <button
+          <div
             key={doc._id}
             className={`doc-item ${doc._id === selectedId ? "active" : ""}`}
-            onClick={() => onSelect(doc._id)}
           >
-            <span className="doc-name">{doc.name}</span>
-            <span className={`status ${doc.status}`}>{doc.status}</span>
-          </button>
+            <button className="doc-select" onClick={() => onSelect(doc._id)}>
+              <span className="doc-name">{doc.name}</span>
+              <span className={`status ${doc.status}`}>{doc.status}</span>
+            </button>
+            <button
+              className="doc-delete"
+              onClick={() => handleDelete(doc)}
+              aria-label={`Delete ${doc.name}`}
+              title="Delete"
+            >
+              ×
+            </button>
+          </div>
         ))}
       </div>
     </aside>

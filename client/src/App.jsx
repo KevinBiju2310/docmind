@@ -34,6 +34,11 @@ export default function App() {
     setSelectedId(doc._id);
   };
 
+  const handleDeleted = (id) => {
+    setDocuments((prev) => prev.filter((d) => d._id !== id));
+    if (selectedId === id) setSelectedId(null);
+  };
+
   const selected = documents.find((d) => d._id === selectedId);
 
   return (
@@ -43,6 +48,7 @@ export default function App() {
         selectedId={selectedId}
         onSelect={setSelectedId}
         onUploaded={handleUploaded}
+        onDeleted={handleDeleted}
       />
       <main className="main">
         {selected ? (

@@ -8,6 +8,8 @@ async function processDocument(documentId, pages) {
     const chunks = chunkPages(pages);
     const vectors = await embedDocuments(chunks.map((c) => c.text));
 
+    if (!(await Document.exists({ _id: documentId }))) return;
+
     await Chunk.insertMany(
       chunks.map((chunk, i) => ({
         ...chunk,
